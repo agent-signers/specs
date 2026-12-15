@@ -75,7 +75,7 @@ The relying party MUST decide for itself which chain and Identity Registry it ac
 
 A trusted state is a block the relying party considers final enough and recent enough for its purpose. That judgement is its own policy, and this ERC defines no algorithm for it.
 
-If the call fails, no signer is resolved and verification MUST NOT succeed.
+If the call fails, no signer is resolved and verification MUST NOT succeed. A call that reverts, or that returns data that is not the ABI encoding of `bytes`, has failed.
 
 ### 4. Verification
 
@@ -99,7 +99,7 @@ Its Backwards Compatibility section describes how a signer `signer`, a message h
 
 This ERC makes that procedure normative for `agentSigner`. To verify a `signature` over a 32-byte `digest`, a relying party MUST resolve the signer, fail if there is none, and obtain the result of the procedure on `(signer, digest, signature)` for the agent's chain at the state used for resolution, by executing it there or as permitted below.
 
-An empty or malformed value, or a failed read, never yields success. For a signer longer than 20 bytes, only the success value returned by code at the verifier address is success: not a revert, a verifier address without code, absent or malformed return data, another return value, or running out of gas. Where the quoted procedure is silent on one of these, the failure rule is this ERC's.
+An empty or malformed value, or a failed read, never yields success. For a signer longer than 20 bytes, only the success value returned by code at the verifier address is success: not a revert, a verifier address without code, absent or malformed return data, another return value, or running out of gas. The success value is return data of at least 32 bytes whose first 32 bytes are `0x024ad318` followed by 28 zero bytes. There is code at a verifier address when its code at that state is not empty. Where the quoted procedure is silent on one of these, the failure rule is this ERC's.
 
 A success value means only as much as the contract that returned it. A relying party MUST apply its own acceptance policy to the resolved signer, and MUST NOT treat a signature as valid solely because the verifier named in the record returned the success value. A policy that accepts every verifier does not satisfy this requirement. When a signer does not meet that policy, verification fails; the relying party MUST NOT substitute another scheme, verifier or key. This ERC defines no allowlist, verifier registry or list of algorithms: which schemes and verifiers are acceptable is the relying party's policy. A relying party MAY refuse any signer. It MAY compute the result with its own implementation of a scheme instead of calling the contract, for verifiers it has established to be equivalent.
 
@@ -185,6 +185,8 @@ Non-normative note: an application may have a long-lived agent signer vouch for 
 
 HTTP Message Signatures (RFC 9421) define how an HTTP message is signed, and carry a `keyid` parameter that identifies the key material. A profile that resolves a `keyid` to an `agentSigner` is possible separate work, and no dependency of this ERC. They do not fit in general. Each RFC 9421 algorithm defines how the signature base, a byte string, is signed, while ERC-7913's `verify` takes a `bytes32` hash. The specification referenced by the IANA HTTP Signature Algorithms registry for `ml-dsa-44`, `ml-dsa-65` and `ml-dsa-87` has the signer sign the signature base unchanged and forbids prehashing it, so such a signature cannot be checked through an ERC-7913 verifier as is. How an ERC-8004 agent identifier maps to a `keyid` is not defined either.
 
+A proposal numbered ERC-8547 in pull request #2319 to the ERCs repository, open and not merged when read at commit `3caff256534ed5f7824e0c72cce5b6951bef2eab`, places a public key in an ERC-8004 agent's registration file, with which the agent signs daily logs of its actions. It does so for a fixed list of ML-DSA and SLH-DSA parameter sets, has signatures verified off chain, and does not use ERC-7913. It may change or be withdrawn.
+
 ## Backwards Compatibility
 
 This ERC asks for no change to any ERC-8004 registry or ERC-7913 verifier. Agents without the key and clients unaware of it are unaffected.
@@ -205,11 +207,18 @@ One further point is open for review: whether another convention already uses th
 
 ## Test Cases
 
-None exist for this version. Submission needs reproducible vectors for each value length class, including an empty value with an owner and a wallet present, where nothing is resolved; a value whose first 20 bytes are all zero, both of exactly 20 bytes and longer, where nothing is resolved; a value supplied at registration; each verification outcome (success value, other value, revert, short return, and, for a signer longer than 20 bytes, a verifier address without code, including whether any such address can return data that decodes as the success value, which has not been checked); a signer the relying party's policy refuses; rotation and revocation; revocation then re-registration, where an old signature verifies again; and transfer on a registry that leaves the key in place, where the signer still resolves.
+No test vectors are published with this version. Submission needs reproducible vectors for each value length class, including an empty value with an owner and a wallet present, where nothing is resolved; a value whose first 20 bytes are all zero, both of exactly 20 bytes and longer, where nothing is resolved; a value supplied at registration; each verification outcome (success value, other value, revert, short return, running out of gas, and, for a signer longer than 20 bytes, a verifier address without code, both one where the call returns nothing and one where it returns the success value); a signer the relying party's policy refuses; rotation and revocation; revocation then re-registration, where an old signature verifies again; and transfer on a registry that leaves the key in place, where the signer still resolves.
+
+The verification outcomes for a signer longer than 20 bytes have been run once in a local EVM: a single EVM implementation under Osaka rules, with contracts compiled by Solidity 0.8.31. The test sources are not published with this version, and the results are not a measurement of any network. What was observed:
+
+- A call to `verify` at address `0x0000000000000000000000000000000000000004`, which has no code, succeeded and returned its call data. The first 32 bytes of that call data are `0x024ad318` followed by 28 zero bytes, which is the success value. A call to another address without code succeeded and returned nothing. Among the addresses from `0x01` to `0x0100`, only `0x04` returned the success value.
+- A check written to section 4, which treats a verifier address without code as failure before making the call, rejected both addresses. It also rejected a verifier that returned another value, reverted, returned 4 bytes, returned nothing, returned 32 bytes that differ from the success value only in a non-zero last byte, or ran out of gas, and accepted a verifier that returned the success value.
+- The library in ERC-7913's Reference Implementation section, and the library it imports as read at one release, each accepted the signer `0x0000000000000000000000000000000000000004 || key` for every key, digest and signature tried. Neither tests for code at the verifier address, so an implementation built on either does not apply section 4's rule for such an address unless it adds that test.
+- For a verifier address without code that returned nothing, and for a verifier that returned fewer than 32 bytes, or 32 bytes that differ from the success value only in a non-zero last byte, the library in ERC-7913's Reference Implementation section reverted instead of returning false.
 
 ## Reference Implementation
 
-This ERC adds no contract. An implementation is one `getMetadata` call, the checks of section 1, the relying party's acceptance decision, and the ERC-7913 procedure with the failure rules of section 4. ERC-7913's Reference Implementation section gives a Solidity library for the procedure; whether it and the library it imports apply those failure rules is not established. No code, deployment, signature, audit, gas measurement or adopter accompanies this pre-draft, and support for no particular scheme is claimed.
+This ERC adds no contract. An implementation is one `getMetadata` call, the checks of section 1, the relying party's acceptance decision, and the ERC-7913 procedure with the failure rules of section 4. ERC-7913's Reference Implementation section gives a Solidity library for the procedure. As run once in a local EVM (see Test Cases), neither it nor the library it imports, as read at one release, tests for code at the verifier address, so neither applies that failure rule where a call to an address without code returns the success value. Both failed in the other failing cases tried, the first by reverting in some of them. No code, deployment, signature, audit, gas measurement or adopter accompanies this pre-draft, and support for no particular scheme is claimed.
 
 ## Security Considerations
 
@@ -241,7 +250,7 @@ ERC-8004 specifies no check on what a writer stores under the key. A registered 
 
 ### Verifier trust
 
-The success value comes from a contract named in the record, and the controller chooses that contract. A verifier that returns it for every input, can be upgraded, or depends on changeable state makes the value meaningless, and implementing the interface says nothing about a scheme's strength. ERC-7913 says verifiers SHOULD be stateless and, in its Security Considerations, that they should not be upgradeable, but it defines no way to decide which verifiers to accept. That decision is the acceptance policy section 4 requires. In practice it covers the address on the chain in question and the code deployed there: the same address on another chain is not evidence of the same code.
+The success value comes from a contract named in the record, and the controller chooses that contract. A verifier that returns it for every input, can be upgraded, or depends on changeable state makes the value meaningless, and implementing the interface says nothing about a scheme's strength. ERC-7913 says verifiers SHOULD be stateless and, in its Security Considerations, that they should not be upgradeable, but it defines no way to decide which verifiers to accept. That decision is the acceptance policy section 4 requires. In practice it covers the address on the chain in question and the code deployed there: the same address on another chain is not evidence of the same code. A signer of exactly 20 bytes whose address has code is likewise a contract the controller chose, and the same caution applies to it. Having code is not evidence of a verifier either: where EIP-7702 is in force, an account's code can be a delegation that the holder of the account's key can point at other code, which is an upgrade in effect.
 
 ### Failing closed
 
@@ -249,7 +258,7 @@ Verification does not succeed when no signer is registered, the value is malform
 
 ### Classical trust assumptions remain
 
-The signer is only as strong as whatever can change the record: any controller (section 1), whoever can change the registry's code or storage, the chain's consensus, and the node the relying party reads from, which may be wrong or stale. These rest on classical cryptography today. A post-quantum signer makes the agent's message signatures post-quantum, not its identity: an attacker who can forge a controller's transaction can replace the signer.
+The signer is only as strong as whatever can change the record: any controller (section 1), whoever can change the registry's code or storage, the chain's consensus, and the node the relying party reads from, which may be wrong or stale. Read through a node, resolution, the check for code and the call to the verifier are separate requests: naming the block by its hash keeps them on one state, and a block number does so only for a block the relying party holds final. These rest on classical cryptography today. A post-quantum signer makes the agent's message signatures post-quantum, not its identity: an attacker who can forge a controller's transaction can replace the signer.
 
 ### Not an authentication protocol
 
@@ -257,7 +266,7 @@ Resolution and verification alone authenticate nothing. A valid signature can be
 
 ### Operation, privacy and limits
 
-A change in who or what operates an agent, without a transfer, changes nothing on-chain; controllers should rotate the signer when it happens. Metadata is public and stays in chain history, and one signer on several agents links them. Keys and signatures of some schemes are large (in FIPS 204, an ML-DSA-44 public key is 1312 bytes and a signature 2420 bytes) and verification can be costly, so relying parties should bound sizes and gas and treat an exceeded bound as failure.
+A change in who or what operates an agent, without a transfer, changes nothing on-chain; controllers should rotate the signer when it happens. Metadata is public and stays in chain history, and one signer on several agents links them. Keys and signatures of some schemes are large (in FIPS 204, an ML-DSA-44 public key is 1312 bytes and a signature 2420 bytes) and verification can be costly, so relying parties should bound sizes and gas and treat an exceeded bound as failure. The gas given to a verifier is part of the relying party's policy for it: the same signature can verify under one allowance and fail under another, and a relying party that leaves the allowance to a node's default gets that node's answer. For a signer of exactly 20 bytes without code, ERC-7913 says only that ecrecover is used and does not define the encoding of the signature; implementations differ on its length, on the recovery value and on high `s` values, so one signature can have more than one accepted encoding, and signature bytes are not an identifier.
 
 ## Copyright
 

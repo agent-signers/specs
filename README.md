@@ -1,6 +1,6 @@
 # Agent Signers
 
-**Unsubmitted pre-draft v0.4.1.** No ERC number has been assigned, nothing has been filed, and the text may change.
+**Unsubmitted pre-draft, based on v0.4.1 with later changes.** No ERC number has been assigned, nothing has been filed, and the text may change.
 
 ## What the draft is
 
@@ -23,7 +23,8 @@ and follows later.
 
 ## Status
 
-- Version: pre-draft v0.4.1, unsubmitted.
+- Version: pre-draft based on v0.4.1, with later changes; unsubmitted.
 - Authors: Wanseob Lim (@wanseob), Simon Seojoon Kim (@seojoonkim)
-- Licence: the text of the draft is waived under CC0 1.0 Universal; see [`LICENSE.md`](LICENSE.md). The licence of code, test vectors,
-  schemas and companion specifications is not yet decided; none of them is in this snapshot.
+- Licence: the text of the draft is waived under CC0 1.0 Universal; see [`LICENSE.md`](LICENSE.md). Companion specifications,
+  schemas, contexts, examples and test vectors will be under CC0 1.0 Universal, and code under the MIT License; none of
+  them is in this snapshot.
