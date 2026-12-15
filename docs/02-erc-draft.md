@@ -1,7 +1,7 @@
 ---
 title: Agent Signers
 description: A metadata key that associates an ERC-7913 signer with an ERC-8004 agent
-author: Wanseob Lim (@wanseob)
+author: Wanseob Lim (@wanseob), Simon Seojoon Kim (@seojoonkim)
 status: Draft
 type: Standards Track
 category: ERC

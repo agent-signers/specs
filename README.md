@@ -24,6 +24,6 @@ and follows later.
 ## Status
 
 - Version: pre-draft v0.4.1, unsubmitted.
-- Author: Wanseob Lim (@wanseob)
+- Authors: Wanseob Lim (@wanseob), Simon Seojoon Kim (@seojoonkim)
 - Licence: the text of the draft is waived under CC0 1.0 Universal; see [`LICENSE.md`](LICENSE.md). The licence of code, test vectors,
   schemas and companion specifications is not yet decided; none of them is in this snapshot.
